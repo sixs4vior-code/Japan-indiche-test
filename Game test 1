@@ -1,0 +1,387 @@
+<!-- Puzzle RPG: Musim Jepang — HTML + JavaScript (Romaji, Bahasa Indonesia)
+Single-file game: buka langsung di browser (simpan sebagai .html lalu buka)
+
+Fitur:
+- 4 karakter (Haru, Natsu, Aki, Fuyu) dengan skill unik
+- 10 soal (tema musim) — romaji + Bahasa Indonesia
+- Sistem HP player vs musuh, damage pada jawaban benar/salah
+- Skor + ranking (S/A/B/C)
+- Leaderboard lokal (localStorage)
+- Desain: pastel Jepang klasik
+-->
+
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Puzzle RPG — Musim Jepang (Romaji)</title>
+  <style>
+    :root{
+      --bg:#FEF5F7; --card:#fff; --muted:#6b7280; --accent:#c7b8ff; --accent2:#ffdbe6;
+      --pink:#FFDDE6; --green:#DFF7EA; --brown:#B08CAA;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:linear-gradient(180deg,var(--accent2),#fff);min-height:100vh;color:#1f2937}
+    .center{max-width:1000px;margin:28px auto;padding:20px}
+    .card{background:var(--card);border-radius:16px;padding:16px;box-shadow:0 6px 18px rgba(19,24,38,0.06)}
+    header{display:flex;gap:12px;align-items:center}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:4px 0 12px;color:var(--muted);font-size:13px}
+
+    .layout{display:grid;grid-template-columns:1fr 320px;gap:16px;margin-top:14px}
+
+    .question{padding:14px;border-radius:12px;background:linear-gradient(180deg,#fff,#fff);}
+    .choices{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+    button.choice{padding:10px;border-radius:10px;border:1px solid #eee;background:#fff;text-align:left;cursor:pointer}
+    button.choice.selected{outline:2px solid #cdb4ff;background:linear-gradient(90deg,#fff,#f6f2ff)}
+
+    .row{display:flex;gap:10px;align-items:center}
+    .stat{padding:12px;border-radius:10px;background:linear-gradient(180deg,#fff,#fcfcff);border:1px solid #f1f1f1}
+    .hpbar{height:10px;background:#eee;border-radius:999px;overflow:hidden}
+    .hpfill{height:100%;background:linear-gradient(90deg,#34d399,#10b981)}
+    .enemyfill{height:100%;background:linear-gradient(90deg,#f97316,#fb923c)}
+
+    .muted{color:var(--muted);font-size:13px}
+    .btn{padding:8px 12px;border-radius:10px;border:0;background:#6d28d9;color:white;cursor:pointer}
+    .btn.ghost{background:transparent;color:#6d28d9;border:1px solid #e9d5ff}
+
+    .chars{display:flex;gap:8px}
+    .char{flex:1;padding:10px;border-radius:10px;border:1px dashed transparent;text-align:center;cursor:pointer}
+    .char.selected{border-color:#cdb4ff;background:linear-gradient(180deg,#fff,#f9f5ff)}
+
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+
+    /* leaderboard */
+    .leader{display:flex;justify-content:space-between;padding:8px;border-bottom:1px dashed #f3f3f3}
+
+    @media (max-width:900px){.layout{grid-template-columns:1fr;}.center{padding:10px}}
+  </style>
+</head>
+<body>
+  <div class="center">
+    <div class="card">
+      <header>
+        <div style="width:56px;height:56px;border-radius:12px;background:linear-gradient(180deg,#fff,#fff);display:flex;align-items:center;justify-content:center;font-weight:700;color:#7c3aed">桜</div>
+        <div>
+          <h1>Puzzle RPG — Musim Jepang (Romaji)</h1>
+          <p class="lead">Jawab soal bertema musim — pilih karakter dengan skill unik. Buka langsung di browser.</p>
+        </div>
+      </header>
+
+      <div style="margin-top:12px;" class="layout">
+        <div>
+          <div class="card question">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div>
+                <div class="muted">Level <span id="lvl">1</span> / <span id="maxlvl">10</span></div>
+                <h2 id="prompt" style="margin:6px 0 0;font-size:18px">--</h2>
+                <div id="season" class="muted" style="margin-top:6px">Tema: --</div>
+              </div>
+              <div style="text-align:right">
+                <div class="muted">Score</div>
+                <div id="score" style="font-family:monospace;font-weight:700">0</div>
+              </div>
+            </div>
+
+            <div id="choices" class="choices" style="margin-top:12px"></div>
+            <div id="openAnswer" style="margin-top:10px;display:none">
+              <input id="openInput" placeholder="Ketik jawaban (romaji)" style="width:100%;padding:10px;border-radius:8px;border:1px solid #eee" />
+            </div>
+
+            <div style="display:flex;gap:8px;margin-top:12px;align-items:center">
+              <button id="submitBtn" class="btn">Kirim Jawaban</button>
+              <button id="hintBtn" class="btn ghost">Petunjuk</button>
+              <div id="hintBox" style="display:none;padding:8px;border-radius:8px;background:#fff3f6;color:#7f1d1d">--</div>
+              <button id="restartBtn" class="btn ghost" style="margin-left:auto">Mulai Ulang</button>
+            </div>
+
+            <div id="message" style="margin-top:12px;color:#374151"></div>
+          </div>
+
+          <div style="display:flex;gap:10px;margin-top:12px">
+            <div class="card" style="flex:1">
+              <div class="muted">Player</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+                <div style="font-weight:700">Penjelajah</div>
+                <div class="muted" id="playerHpTxt">20 / 20</div>
+              </div>
+              <div class="hpbar" style="margin-top:8px"><div id="playerHp" class="hpfill" style="width:100%"></div></div>
+            </div>
+            <div class="card" style="width:220px">
+              <div class="muted">Musuh</div>
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px">
+                <div style="font-weight:700">~~ Hantu Musim ~~</div>
+                <div class="muted" id="enemyHpTxt">15</div>
+              </div>
+              <div class="hpbar" style="margin-top:8px"><div id="enemyHp" class="enemyfill" style="width:100%"></div></div>
+            </div>
+          </div>
+
+          <div style="margin-top:12px" class="card">
+            <div class="muted">Pilih Karakter</div>
+            <div class="chars" id="chars">
+              <div class="char" data-id="haru"><div style="font-size:16px;font-weight:700">Haru</div><div class="muted">Skill: Bloom Boost — streak 2 benar → 1.5x poin</div></div>
+              <div class="char" data-id="natsu"><div style="font-size:16px;font-weight:700">Natsu</div><div class="muted">Skill: Fire Focus — 1 'shield' mencegah damage pada salah berikutnya</div></div>
+              <div class="char" data-id="aki"><div style="font-size:16px;font-weight:700">Aki</div><div class="muted">Skill: Leaf Guard — 1 kali per level 'wrong' diabaikan</div></div>
+              <div class="char" data-id="fuyu"><div style="font-size:16px;font-weight:700">Fuyu</div><div class="muted">Skill: Frost Mind — +5 max HP</div></div>
+            </div>
+          </div>
+        </div>
+
+        <aside>
+          <div class="card" style="margin-bottom:10px">
+            <div class="muted">Ringkasan</div>
+            <div style="margin-top:8px;display:grid;gap:8px">
+              <div class="row"><div style="flex:1">Level</div><div id="sideLevel" style="font-weight:700">1</div></div>
+              <div class="row"><div style="flex:1">Skor</div><div id="sideScore" style="font-weight:700">0</div></div>
+              <div class="row"><div style="flex:1">Ranking</div><div id="rankBadge" style="font-weight:700">-</div></div>
+            </div>
+          </div>
+
+          <div class="card" style="margin-bottom:10px">
+            <div class="muted">Leaderboard (lokal)</div>
+            <div id="leaderboard" style="margin-top:8px;max-height:260px;overflow:auto"></div>
+            <div style="margin-top:8px;display:flex;gap:8px">
+              <input id="playerName" placeholder="Nama untuk leaderboard" style="flex:1;padding:8px;border-radius:8px;border:1px solid #eee" />
+              <button id="saveScore" class="btn">Simpan</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="muted">Aturan singkat</div>
+            <ul class="muted">
+              <li>Jawaban benar: musuh kehilangan HP & +100 poin.</li>
+              <li>Jawaban salah: player kehilangan HP & -20 poin.</li>
+              <li>Skill karakter memengaruhi efek permainan.</li>
+              <li>Ranking: S ≥ 900 | A ≥700 | B ≥500 | C &lt;500</li>
+            </ul>
+          </div>
+        </aside>
+      </div>
+
+      <footer class="muted">Simpan file ini sebagai <strong>game.html</strong> lalu buka dengan browser. Tema: pastel Jepang klasik.</footer>
+    </div>
+  </div>
+
+  <script>
+    // Game data: 10 pertanyaan (romaji answers) — Bahasa Indonesia prompts
+    const QUESTIONS = [
+      {id:1, season:'Haru (Musim Semi)', prompt:"Bahasa Jepangnya 'musim semi'?", choices:['fuyu','haru','aki','natsu'], answer:'haru', hint:'Sakura bermekaran.'},
+      {id:2, season:'Haru (Musim Semi)', prompt:"Fuyu wa nan desu ka? (Apa itu fuyu?)", choices:['musim semi','musim panas','musim dingin','musim gugur'], answer:'musim dingin', hint:'Salju.'},
+      {id:3, season:'Natsu (Musim Panas)', prompt:"Bahasa Jepangnya 'musim panas'?", choices:['fuyu','natsu','haru','aki'], answer:'natsu', hint:'Festival & hanabi.'},
+      {id:4, season:'Natsu (Musim Panas)', prompt:"Aki wa nan desu ka? (Apa itu aki?)", choices:['musim gugur','musim dingin','musim semi','musim panas'], answer:'musim gugur', hint:'Daun berubah warna.'},
+      {id:5, season:'Aki (Musim Gugur)', prompt:"Bahasa Jepangnya 'musim gugur'?", choices:['aki','natsu','fuyu','haru'], answer:'aki', hint:'Setelah panas.'},
+      {id:6, season:'Aki (Musim Gugur)', prompt:"Haru wa nan desu ka? (Apa itu haru?)", choices:['musim semi','musim dingin','musim panas','musim gugur'], answer:'musim semi', hint:'Sakura.'},
+      {id:7, season:'Fuyu (Musim Dingin)', prompt:"Bahasa Jepangnya 'musim dingin'?", choices:['haru','natsu','fuyu','aki'], answer:'fuyu', hint:'Musim paling dingin.'},
+      {id:8, season:'Fuyu (Musim Dingin)', prompt:"Natsu wa nan desu ka? (Apa itu natsu?)", choices:['musim panas','musim semi','musim gugur','musim dingin'], answer:'musim panas', hint:'Hari cerah & festival.'},
+      {id:9, season:'Semua', prompt:"Apa bahasa Jepangnya 'empat musim' (4 musim)?", choices:[], answer:'shiki', hint:'Kanji: 四季'},
+      {id:10, season:'Lain', prompt:"Apa bahasa Jepangnya 'dua musim' (2 musim)?", choices:[], answer:'niki', hint:'二季 (jarang dipakai)'}
+    ];
+
+    // Game state
+    let idx = 0;
+    let playerMaxHP = 20;
+    let playerHP = 20;
+    let enemyHP = 15;
+    let score = 0;
+    let selectedChoice = null;
+    let selectedChar = null;
+    let haruStreak = 0;
+    let natsuShield = false;
+    let akiIgnoreUsed = false;
+
+    // Elements
+    const promptEl = document.getElementById('prompt');
+    const seasonEl = document.getElementById('season');
+    const choicesEl = document.getElementById('choices');
+    const openAnswerEl = document.getElementById('openAnswer');
+    const openInput = document.getElementById('openInput');
+    const submitBtn = document.getElementById('submitBtn');
+    const hintBtn = document.getElementById('hintBtn');
+    const hintBox = document.getElementById('hintBox');
+    const message = document.getElementById('message');
+    const playerHp = document.getElementById('playerHp');
+    const enemyHp = document.getElementById('enemyHp');
+    const playerHpTxt = document.getElementById('playerHpTxt');
+    const enemyHpTxt = document.getElementById('enemyHpTxt');
+    const scoreEl = document.getElementById('score');
+    const lvlEl = document.getElementById('lvl');
+    const sideLevel = document.getElementById('sideLevel');
+    const sideScore = document.getElementById('sideScore');
+    const rankBadge = document.getElementById('rankBadge');
+    const charsEl = document.getElementById('chars');
+    const hintBtnEl = document.getElementById('hintBtn');
+    const restartBtn = document.getElementById('restartBtn');
+
+    const leaderDiv = document.getElementById('leaderboard');
+    const playerNameInput = document.getElementById('playerName');
+    const saveScoreBtn = document.getElementById('saveScore');
+
+    // init
+    document.getElementById('maxlvl').innerText = QUESTIONS.length;
+
+    function renderQuestion(){
+      const q = QUESTIONS[idx];
+      lvlEl.innerText = idx+1;
+      sideLevel.innerText = idx+1;
+      promptEl.innerText = q.prompt;
+      seasonEl.innerText = 'Tema: ' + q.season;
+      hintBox.style.display = 'none';
+      hintBox.innerText = q.hint || '';
+      selectedChoice = null;
+      message.innerText = '';
+
+      // choices
+      choicesEl.innerHTML = '';
+      if(q.choices && q.choices.length){
+        openAnswerEl.style.display = 'none';
+        q.choices.forEach(c=>{
+          const b = document.createElement('button'); b.className='choice'; b.innerText=c;
+          b.onclick = ()=>{ document.querySelectorAll('.choice').forEach(x=>x.classList.remove('selected')); b.classList.add('selected'); selectedChoice=c; };
+          choicesEl.appendChild(b);
+        });
+      } else {
+        openAnswerEl.style.display = 'block';
+        choicesEl.innerHTML = '';
+        openInput.value='';
+      }
+    }
+
+    function updateBars(){
+      playerHp.style.width = Math.max(0, (playerHP/playerMaxHP)*100) + '%';
+      enemyHp.style.width = Math.max(0, (enemyHP/ (15 + idx*2))*100) + '%';
+      playerHpTxt.innerText = playerHP + ' / ' + playerMaxHP;
+      enemyHpTxt.innerText = enemyHP;
+      scoreEl.innerText = score;
+      sideScore.innerText = score;
+      rankBadge.innerText = getRank();
+    }
+
+    function normalize(s){ return (s||'').toString().trim().toLowerCase(); }
+
+    function checkAnswer(input){
+      const q = QUESTIONS[idx];
+      const candidate = (q.choices && q.choices.length) ? normalize(selectedChoice) : normalize(input);
+      const allAccept = [normalize(q.answer)];
+      return allAccept.includes(candidate);
+    }
+
+    function getRank(){
+      if(score>=900) return 'S';
+      if(score>=700) return 'A';
+      if(score>=500) return 'B';
+      return 'C';
+    }
+
+    function enemyAttack(){
+      const dmg = Math.floor(2 + Math.random()*4);
+      // if natsuShield active, consume shield and avoid damage
+      if(natsuShield){ natsuShield=false; message.innerText += ' (Shield Natsu digunakan — tidak kena damage)'; return; }
+      playerHP = Math.max(0, playerHP - dmg);
+      message.innerText += ' Musuh menyerang balik ' + dmg + ' damage.';
+      if(playerHP<=0){ message.innerText = 'Kamu dikalahkan — permainan berakhir. Tekan Mulai Ulang.'; }
+    }
+
+    submitBtn.onclick = ()=>{
+      const q = QUESTIONS[idx];
+      const inputVal = openInput.value;
+      if(q.choices && q.choices.length && !selectedChoice){ message.innerText='Pilih jawaban dulu.'; return; }
+      if(!q.choices.length && !inputVal){ message.innerText='Ketik jawaban dulu.'; return; }
+
+      const isCorrect = checkAnswer(inputVal);
+      // handle Aki: if wrong and akiIgnoreUsed false => ignore once per level
+      if(!isCorrect){
+        if(selectedChar==='aki' && !akiIgnoreUsed){ akiIgnoreUsed=true; message.innerText='Salah tetapi skill Aki mengabaikan kesalahan pertama di level ini.'; // no damage
+          // still treat as used, but do not penalize; reset selection to allow continue
+          // also enemy does NOT attack
+          return;
+        }
+      }
+
+      if(isCorrect){
+        // correct: damage enemy, add score
+        let baseDmg = 12 + Math.floor(Math.random()*6); // 12-17
+        enemyHP = Math.max(0, enemyHP - baseDmg);
+        // Haru skill: streak
+        if(selectedChar==='haru'){
+          haruStreak++; if(haruStreak>=2){ score += Math.floor(100 * 1.5); message.innerText = 'Benar! Haru streak aktif: poin 1.5x!'; }
+          else { score += 100; message.innerText='Benar!'; }
+        } else {
+          score += 100; message.innerText='Benar!';
+        }
+        // Fuyu: +5 max HP applied once at selection time (applied elsewhere)
+        // Natsu: no immediate effect on correct
+        if(enemyHP<=0){
+          // level clear
+          idx++;
+          if(idx>=QUESTIONS.length){ message.innerText = '🎉 Semua level selesai! Skor akhir: '+score; updateBars(); return; }
+          // next level: heal small amount, reset enemyHP
+          playerHP = Math.min(playerMaxHP, playerHP+3);
+          enemyHP = 15 + idx*2;
+          message.innerText += ' Level selesai! Lanjut ke level '+(idx+1);
+          // reset per-level flags
+          akiIgnoreUsed=false;
+          haruStreak=0;
+        } else {
+          // enemy counter
+          enemyAttack();
+        }
+      } else {
+        // wrong: player takes damage and lose points
+        let dmg = 6 + Math.floor(Math.random()*6); //6-11
+        // if natsuShield active, consume it
+        if(selectedChar==='natsu' && natsuShield){ natsuShield=false; message.innerText='Salah — tetapi shield Natsu mencegah damage!'; }
+        else { playerHP = Math.max(0, playerHP - dmg); score = Math.max(0, score - 20); message.innerText = 'Salah! Kamu menerima '+dmg+' damage.'; }
+        // if player dead
+        if(playerHP<=0){ message.innerText='Kamu dikalahkan — permainan berakhir.'; }
+      }
+
+      // auto-advance if open-answer correct
+      if(QUESTIONS[idx] && QUESTIONS[idx].choices && QUESTIONS[idx].choices.length===0 && isCorrect && enemyHP>0){ /* nothing */ }
+
+      // update display
+      selectedChoice=null; document.querySelectorAll('.choice').forEach(x=>x.classList.remove('selected'));
+      openInput.value='';
+      renderQuestion(); updateBars();
+    };
+
+    hintBtn.onclick = ()=>{ hintBox.style.display = hintBox.style.display==='none'?'block':'none'; };
+    restartBtn.onclick = ()=>{ if(confirm('Mulai ulang permainan?')) resetGame(); };
+
+    function resetGame(){ idx=0; playerMaxHP=20; playerHP=20; enemyHP=15; score=0; selectedChar=null; haruStreak=0; natsuShield=false; akiIgnoreUsed=false; document.querySelectorAll('.char').forEach(c=>c.classList.remove('selected')); renderQuestion(); updateBars(); document.getElementById('message').innerText=''; }
+
+    // character selection
+    document.querySelectorAll('.char').forEach(el=>{
+      el.onclick = ()=>{
+        document.querySelectorAll('.char').forEach(x=>x.classList.remove('selected'));
+        el.classList.add('selected'); selectedChar = el.dataset.id; message.innerText = 'Karakter dipilih: '+selectedChar.toUpperCase();
+        // apply passive skills
+        if(selectedChar==='fuyu'){ playerMaxHP = 25; playerHP = Math.min(playerMaxHP, playerHP+5); }
+        if(selectedChar==='natsu'){ natsuShield = true; }
+        // Haru and Aki have runtime effects — no immediate change
+        updateBars();
+      }
+    });
+
+    // leaderboard functions
+    function loadLeaderboard(){ try{ return JSON.parse(localStorage.getItem('pj_leader'))||[] }catch(e){return[]} }
+    function saveLeaderboard(arr){ localStorage.setItem('pj_leader', JSON.stringify(arr)) }
+    function renderLeaderboard(){ const arr = loadLeaderboard(); leaderDiv.innerHTML = ''; if(!arr.length) leaderDiv.innerHTML='<div class="muted">Belum ada skor tersimpan</div>';
+      arr.slice(0,10).forEach((r,i)=>{ const d = document.createElement('div'); d.className='leader'; d.innerHTML = `<div>${i+1}. ${r.name}</div><div class="muted">${r.score}</div>`; leaderDiv.appendChild(d); }); }
+
+    saveScoreBtn.onclick = ()=>{
+      const name = (playerNameInput.value||'Anon').trim(); const arr = loadLeaderboard(); arr.push({name,score,ts:Date.now()}); arr.sort((a,b)=>b.score-a.score); saveLeaderboard(arr); renderLeaderboard(); alert('Skor disimpan!'); }
+
+    // initial
+    renderQuestion(); updateBars(); renderLeaderboard();
+
+  </script>
+</body>
+</html>
+
+
+Selesai — aku sudah memasukkan versi HTML + JavaScript (bisa dibuka langsung di browser) dengan:
+
+4 karakter + s
